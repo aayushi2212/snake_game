@@ -107,7 +107,8 @@ public:
 
 void SnakeGame::initSnakes() {
     snakes.clear();
-    // Snake count and initial configuration centralized in one place
+    
+    // Player 1
     Snake s1;
     s1.id = 1;
     s1.body.push_back({width / 2, height / 2});
@@ -115,6 +116,15 @@ void SnakeGame::initSnakes() {
     s1.score = 0;
     s1.lost = false;
     snakes.push_back(s1);
+
+    // Player 2
+    Snake s2;
+    s2.id = 2;
+    s2.body.push_back({width / 2, height / 2 + 3});
+    s2.dir = LEFT;
+    s2.score = 0;
+    s2.lost = false;
+    snakes.push_back(s2);
 }
 
 bool SnakeGame::isOccupied(int x, int y) const {
@@ -349,16 +359,26 @@ void SnakeGame::gameLoop() {
         sleep_ms(200);
         if (kbhit_custom()) {
             char key = getch_custom();
-            if (!snakes.empty()) {
-                Direction &dir = snakes[0].dir;
-                if ((key == 'w' && dir != DOWN) || (key == 's' && dir != UP) ||
-                    (key == 'a' && dir != RIGHT) || (key == 'd' && dir != LEFT) ||
-                    (key == 72 && dir != DOWN) || (key == 80 && dir != UP) ||
-                    (key == 75 && dir != RIGHT) || (key == 77 && dir != LEFT)) {
-                    if (key == 'w' || key == 72) dir = UP;
-                    else if (key == 's' || key == 80) dir = DOWN;
-                    else if (key == 'a' || key == 75) dir = LEFT;
-                    else if (key == 'd' || key == 77) dir = RIGHT;
+            // Player 1 controls (Arrow keys)
+            if (snakes.size() > 0) {
+                Direction &dir1 = snakes[0].dir;
+                if ((key == 72 && dir1 != DOWN) || (key == 80 && dir1 != UP) ||
+                    (key == 75 && dir1 != RIGHT) || (key == 77 && dir1 != LEFT)) {
+                    if (key == 72) dir1 = UP;
+                    else if (key == 80) dir1 = DOWN;
+                    else if (key == 75) dir1 = LEFT;
+                    else if (key == 77) dir1 = RIGHT;
+                }
+            }
+            // Player 2 controls (W A S D)
+            if (snakes.size() > 1) {
+                Direction &dir2 = snakes[1].dir;
+                if ((key == 'w' && dir2 != DOWN) || (key == 's' && dir2 != UP) ||
+                    (key == 'a' && dir2 != RIGHT) || (key == 'd' && dir2 != LEFT)) {
+                    if (key == 'w') dir2 = UP;
+                    else if (key == 's') dir2 = DOWN;
+                    else if (key == 'a') dir2 = LEFT;
+                    else if (key == 'd') dir2 = RIGHT;
                 }
             }
         }
@@ -367,10 +387,17 @@ void SnakeGame::gameLoop() {
 
     clearScreen();
     cout << "💀 Game Over! 💀\n";
-    if (!snakes.empty()) {
-        cout << "Your Score: " << snakes[0].score << "\n\n";
+    if (snakes.size() > 1 && snakes[0].lost && snakes[1].lost) {
+        cout << "Both Players Lost!\n";
+    } else if (snakes.size() > 0 && snakes[0].lost) {
+        cout << "Player 1 Lost!\n";
+    } else if (snakes.size() > 1 && snakes[1].lost) {
+        cout << "Player 2 Lost!\n";
     }
-    cout << "Play again? (y/n): ";
+    for (size_t i = 0; i < snakes.size(); i++) {
+        cout << "Player " << snakes[i].id << " Score: " << snakes[i].score << "\n";
+    }
+    cout << "\nPlay again? (y/n): ";
     char c; cin >> c;
     if (c == 'y' || c == 'Y') {
         resetGame();
