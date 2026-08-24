@@ -20,6 +20,14 @@ using namespace std;
 struct Position { int x, y; };
 enum Direction { UP, DOWN, LEFT, RIGHT };
 
+struct Snake {
+    int id = 1;
+    deque<Position> body;
+    Direction dir = RIGHT;
+    int score = 0;
+    bool lost = false;
+};
+
 // cross platform input
 #ifdef _WIN32
 bool kbhit_custom() { return _kbhit(); }
@@ -69,15 +77,17 @@ void moveCursorToTop() {
 class SnakeGame {
 private:
     int width = 20, height = 15;
-    deque<Position> snake;
+    vector<Snake> snakes;
     Position food;
     vector<Position> obstacles;
-    int score = 0, level = 1;
+    int level = 1;
     bool gameOver = false;
     bool utf8 = true;
-    Direction dir = RIGHT;
 
     string headSymbol = "🐍", bodySymbol = "🟩", foodSymbol = "🪶", wallSymbol = "🧱";
+
+    void initSnakes();
+    bool isOccupied(int x, int y) const;
 
 public:
     SnakeGame() { srand((unsigned)time(0)); }
@@ -85,7 +95,7 @@ public:
     void showMenu();
     void showInstructions();
     void setupGame();
-    void resetGame();             // fixed reset
+    void resetGame();
     void generateFood();
     void updateLevelAndSymbols();
     void drawBoard();
@@ -95,21 +105,67 @@ public:
 
 // ================= CLASS METHODS ====================
 
+void SnakeGame::initSnakes() {
+    snakes.clear();
+    
+    // Player 1
+    Snake s1;
+    s1.id = 1;
+    s1.body.push_back({width / 2, height / 2});
+    s1.dir = RIGHT;
+    s1.score = 0;
+    s1.lost = false;
+    snakes.push_back(s1);
+
+    // Player 2
+    Snake s2;
+    s2.id = 2;
+    s2.body.push_back({width / 2, height / 2 + 3});
+    s2.dir = LEFT;
+    s2.score = 0;
+    s2.lost = false;
+    snakes.push_back(s2);
+}
+
+bool SnakeGame::isOccupied(int x, int y) const {
+    if (x == food.x && y == food.y) return true;
+    for (const auto &s : snakes) {
+        for (const auto &seg : s.body) {
+            if (seg.x == x && seg.y == y) return true;
+        }
+    }
+    for (const auto &o : obstacles) {
+        if (o.x == x && o.y == y) return true;
+    }
+    return false;
+}
+
 void SnakeGame::generateFood() {
     bool valid = false;
     while (!valid) {
         valid = true;
         food = {rand() % width, rand() % height};
-        for (auto &s : snake)
-            if (s.x == food.x && s.y == food.y) valid = false;
-        for (auto &o : obstacles)
+        for (const auto &s : snakes) {
+            for (const auto &seg : s.body) {
+                if (seg.x == food.x && seg.y == food.y) valid = false;
+            }
+        }
+        for (const auto &o : obstacles) {
             if (o.x == food.x && o.y == food.y) valid = false;
+        }
     }
 }
 
 void SnakeGame::drawBoard() {
     moveCursorToTop();
-    cout << "Score: " << score << "   Level: " << level << "\n";
+    if (snakes.size() == 1) {
+        cout << "Score: " << snakes[0].score << "   Level: " << level << "\n";
+    } else {
+        for (size_t i = 0; i < snakes.size(); i++) {
+            cout << "Player " << snakes[i].id << " Score: " << snakes[i].score << "   ";
+        }
+        cout << "Level: " << level << "\n";
+    }
 
     for (int i = 0; i < width + 2; i++) cout << wallSymbol;
     cout << "\n";
@@ -119,17 +175,20 @@ void SnakeGame::drawBoard() {
         for (int x = 0; x < width; x++) {
             bool printed = false;
 
-            if (!snake.empty() && x == snake.front().x && y == snake.front().y) {
-                cout << headSymbol;
-                printed = true;
-            } else {
-                for (size_t i = 1; i < snake.size(); i++) {
-                    if (snake[i].x == x && snake[i].y == y) {
+            for (const auto &s : snakes) {
+                if (!s.body.empty() && x == s.body.front().x && y == s.body.front().y) {
+                    cout << headSymbol;
+                    printed = true;
+                    break;
+                }
+                for (size_t i = 1; i < s.body.size(); i++) {
+                    if (s.body[i].x == x && s.body[i].y == y) {
                         cout << bodySymbol;
                         printed = true;
                         break;
                     }
                 }
+                if (printed) break;
             }
 
             if (!printed && x == food.x && y == food.y) { cout << foodSymbol; printed = true; }
@@ -147,77 +206,44 @@ void SnakeGame::drawBoard() {
 }
 
 void SnakeGame::setupGame() {
-    // Initialize basic state for a fresh game
-    snake.clear();
-    obstacles.clear();
-    score = 0;
-    level = 1;
-    gameOver = false;
-    dir = RIGHT;
-
-    // initial snake head in center
-    snake.push_back({width / 2, height / 2});
-
-    // generate food and obstacles after snake exists
-    generateFood();
-
-    for (int i = 0; i < 5; i++) {
-        Position o;
-        do {
-            o = {rand() % (width - 2) + 1, rand() % (height - 2) + 1};
-        } while ((o.x == food.x && o.y == food.y) || (o.x == width / 2 && o.y == height / 2));
-        obstacles.push_back(o);
-    }
-
-    // ensure symbols reflect utf8 mode
-    if (utf8) {
-        headSymbol = "🐍"; bodySymbol = "🟩"; foodSymbol = "🪶"; wallSymbol = "🧱";
-    } else {
-        headSymbol = "@"; bodySymbol = "o"; foodSymbol = "*"; wallSymbol = "#";
-    }
+    resetGame();
 }
 
-// ---------- FIX: resetGame now completely resets all game state ----------
 void SnakeGame::resetGame() {
-    // Reset flags and scoring
-    score = 0;
     level = 1;
     gameOver = false;
-    dir = RIGHT;
-
-    // Reset display mode and symbols to defaults (utf8 kept as-is; change if you want)
     utf8 = true;
     headSymbol = "🐍";
     bodySymbol = "🟩";
     foodSymbol = "🪶";
     wallSymbol = "🧱";
 
-    // Clear and reinitialize snake & obstacles & food
-    snake.clear();
     obstacles.clear();
-    snake.push_back({width / 2, height / 2});
+    initSnakes();
 
-    // Regenerate food and obstacles safely
     generateFood();
     for (int i = 0; i < 5; i++) {
         Position o;
         do {
             o = {rand() % (width - 2) + 1, rand() % (height - 2) + 1};
-        } while ((o.x == food.x && o.y == food.y) || (o.x == width / 2 && o.y == height / 2));
+        } while (isOccupied(o.x, o.y));
         obstacles.push_back(o);
     }
 }
-// -------------------------------------------------------------------------
 
 void SnakeGame::updateLevelAndSymbols() {
-    level = score / 5 + 1;
+    int maxScore = 0;
+    for (const auto &s : snakes) {
+        if (s.score > maxScore) maxScore = s.score;
+    }
+    level = maxScore / 5 + 1;
     if (utf8) {
-        if (score >= 10) foodSymbol = "🍏";
-        else if (score >= 5) foodSymbol = "🍎";
+        if (maxScore >= 10) foodSymbol = "🍏";
+        else if (maxScore >= 5) foodSymbol = "🍎";
         else foodSymbol = "🪶";
 
-        if (score >= 10) wallSymbol = "🪨";
-        else if (score >= 5) wallSymbol = "🌳";
+        if (maxScore >= 10) wallSymbol = "🪨";
+        else if (maxScore >= 5) wallSymbol = "🌳";
         else wallSymbol = "🧱";
 
         headSymbol = "🐍";
@@ -231,28 +257,76 @@ void SnakeGame::updateLevelAndSymbols() {
 }
 
 void SnakeGame::logic() {
-    if (snake.empty()) return; // safety
+    if (snakes.empty()) return;
 
-    Position newHead = snake.front();
-    if (dir == UP) newHead.y--;
-    else if (dir == DOWN) newHead.y++;
-    else if (dir == LEFT) newHead.x--;
-    else if (dir == RIGHT) newHead.x++;
+    vector<Position> newHeads(snakes.size());
+    for (size_t i = 0; i < snakes.size(); i++) {
+        if (snakes[i].body.empty()) continue;
+        Position nh = snakes[i].body.front();
+        if (snakes[i].dir == UP) nh.y--;
+        else if (snakes[i].dir == DOWN) nh.y++;
+        else if (snakes[i].dir == LEFT) nh.x--;
+        else if (snakes[i].dir == RIGHT) nh.x++;
+        newHeads[i] = nh;
+    }
 
-    // Collision checks
-    if (newHead.x < 0 || newHead.x >= width || newHead.y < 0 || newHead.y >= height) gameOver = true;
-    for (auto &o : obstacles) if (newHead.x == o.x && newHead.y == o.y) gameOver = true;
-    for (auto &s : snake) if (newHead.x == s.x && newHead.y == s.y) gameOver = true;
+    // Collision checks for each snake
+    for (size_t i = 0; i < snakes.size(); i++) {
+        const Position &nh = newHeads[i];
 
-    snake.push_front(newHead);
+        // Wall collision
+        if (nh.x < 0 || nh.x >= width || nh.y < 0 || nh.y >= height) {
+            gameOver = true;
+            snakes[i].lost = true;
+        }
 
-    if (newHead.x == food.x && newHead.y == food.y) {
-        score++;
+        // Obstacle collision
+        for (const auto &o : obstacles) {
+            if (nh.x == o.x && nh.y == o.y) {
+                gameOver = true;
+                snakes[i].lost = true;
+            }
+        }
+
+        // Snake body collisions (self and other snakes)
+        for (size_t j = 0; j < snakes.size(); j++) {
+            for (const auto &seg : snakes[j].body) {
+                if (nh.x == seg.x && nh.y == seg.y) {
+                    gameOver = true;
+                    snakes[i].lost = true;
+                }
+            }
+        }
+    }
+
+    // Head-on collisions
+    for (size_t i = 0; i < snakes.size(); i++) {
+        for (size_t j = i + 1; j < snakes.size(); j++) {
+            if (newHeads[i].x == newHeads[j].x && newHeads[i].y == newHeads[j].y) {
+                gameOver = true;
+                snakes[i].lost = true;
+                snakes[j].lost = true;
+            }
+        }
+    }
+
+    if (gameOver) return;
+
+    // Movement and food consumption
+    bool anyAte = false;
+    for (size_t i = 0; i < snakes.size(); i++) {
+        snakes[i].body.push_front(newHeads[i]);
+        if (newHeads[i].x == food.x && newHeads[i].y == food.y) {
+            snakes[i].score++;
+            anyAte = true;
+        } else {
+            snakes[i].body.pop_back();
+        }
+    }
+
+    if (anyAte) {
         updateLevelAndSymbols();
         generateFood();
-    } else {
-        // normal move
-        snake.pop_back();
     }
 }
 
@@ -278,23 +352,34 @@ void SnakeGame::showInstructions() {
 }
 
 void SnakeGame::gameLoop() {
-    // Ensure we start from a valid setup if somehow not initialized
-    if (snake.empty()) setupGame();
+    if (snakes.empty()) setupGame();
 
     while (!gameOver) {
         drawBoard();
         sleep_ms(200);
         if (kbhit_custom()) {
             char key = getch_custom();
-            // arrow keys on some terminals produce values >127; this mirrors earlier checks
-            if ((key == 'w' && dir != DOWN) || (key == 's' && dir != UP) ||
-                (key == 'a' && dir != RIGHT) || (key == 'd' && dir != LEFT) ||
-                (key == 72 && dir != DOWN) || (key == 80 && dir != UP) ||
-                (key == 75 && dir != RIGHT) || (key == 77 && dir != LEFT)) {
-                if (key == 'w' || key == 72) dir = UP;
-                else if (key == 's' || key == 80) dir = DOWN;
-                else if (key == 'a' || key == 75) dir = LEFT;
-                else if (key == 'd' || key == 77) dir = RIGHT;
+            // Player 1 controls (Arrow keys)
+            if (snakes.size() > 0) {
+                Direction &dir1 = snakes[0].dir;
+                if ((key == 72 && dir1 != DOWN) || (key == 80 && dir1 != UP) ||
+                    (key == 75 && dir1 != RIGHT) || (key == 77 && dir1 != LEFT)) {
+                    if (key == 72) dir1 = UP;
+                    else if (key == 80) dir1 = DOWN;
+                    else if (key == 75) dir1 = LEFT;
+                    else if (key == 77) dir1 = RIGHT;
+                }
+            }
+            // Player 2 controls (W A S D)
+            if (snakes.size() > 1) {
+                Direction &dir2 = snakes[1].dir;
+                if ((key == 'w' && dir2 != DOWN) || (key == 's' && dir2 != UP) ||
+                    (key == 'a' && dir2 != RIGHT) || (key == 'd' && dir2 != LEFT)) {
+                    if (key == 'w') dir2 = UP;
+                    else if (key == 's') dir2 = DOWN;
+                    else if (key == 'a') dir2 = LEFT;
+                    else if (key == 'd') dir2 = RIGHT;
+                }
             }
         }
         logic();
@@ -302,11 +387,19 @@ void SnakeGame::gameLoop() {
 
     clearScreen();
     cout << "💀 Game Over! 💀\n";
-    cout << "Your Score: " << score << "\n\n";
-    cout << "Play again? (y/n): ";
+    if (snakes.size() > 1 && snakes[0].lost && snakes[1].lost) {
+        cout << "Both Players Lost!\n";
+    } else if (snakes.size() > 0 && snakes[0].lost) {
+        cout << "Player 1 Lost!\n";
+    } else if (snakes.size() > 1 && snakes[1].lost) {
+        cout << "Player 2 Lost!\n";
+    }
+    for (size_t i = 0; i < snakes.size(); i++) {
+        cout << "Player " << snakes[i].id << " Score: " << snakes[i].score << "\n";
+    }
+    cout << "\nPlay again? (y/n): ";
     char c; cin >> c;
     if (c == 'y' || c == 'Y') {
-        // Use resetGame() which now clears everything properly
         resetGame();
         gameLoop();
     }
